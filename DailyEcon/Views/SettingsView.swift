@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Binding var isLoggedIn: Bool
-    @StateObject private var authService = FirebaseAuthService.shared
+    @ObservedObject private var authService = FirebaseAuthService.shared
 
     @State private var showDeleteConfirmation = false
     @State private var showReauthentication = false

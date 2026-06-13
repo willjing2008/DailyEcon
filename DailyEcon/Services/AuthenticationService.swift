@@ -49,26 +49,35 @@ enum AuthError: LocalizedError {
     case invalidEmail
     case networkError
     case requiresRecentLogin
+    case serviceUnavailable
+    case tooManyRequests
+    case cancelled
     case unknown
 
     var errorDescription: String? {
         switch self {
         case .invalidCredentials:
-            return "Invalid email or password"
+            return "Invalid email or password. Please check your credentials and try again."
         case .emailAlreadyExists:
-            return "An account with this email already exists"
+            return "An account with this email already exists. Try signing in instead."
         case .userNotFound:
-            return "No account found with this email"
+            return "No account found with this email. Please check or create a new account."
         case .weakPassword:
-            return "Password must be at least 6 characters"
+            return "Password must be at least 6 characters long."
         case .invalidEmail:
-            return "Please enter a valid email address"
+            return "Please enter a valid email address."
         case .networkError:
-            return "Network error. Please try again."
+            return "Unable to connect. Please check your internet connection and try again."
         case .requiresRecentLogin:
-            return "Please sign in again to complete this action"
+            return "For security, please sign in again to complete this action."
+        case .serviceUnavailable:
+            return "Service temporarily unavailable. Please try again later."
+        case .tooManyRequests:
+            return "Too many attempts. Please wait a moment and try again."
+        case .cancelled:
+            return "Sign in was cancelled."
         case .unknown:
-            return "An unknown error occurred"
+            return "Something went wrong. Please try again."
         }
     }
 }
@@ -239,7 +248,7 @@ class AuthenticationService: ObservableObject {
                 }
 
                 // Get email (only available on first sign-in)
-                var email = appleIDCredential.email
+                let email = appleIDCredential.email
                 if let e = email {
                     UserDefaults.standard.set(e, forKey: "\(appleUserCachePrefix)email_\(userID)")
                 }
@@ -263,25 +272,20 @@ class AuthenticationService: ObservableObject {
 
         case .failure(let error):
             if let authError = error as? ASAuthorizationError {
-                switch authError.code {
-                case .canceled:
+                if authError.code == .canceled {
                     // User canceled, don't show error
                     break
-                case .failed:
-                    errorMessage = "Sign in failed. Please try again."
-                case .invalidResponse:
-                    errorMessage = "Invalid response from Apple."
-                case .notHandled:
-                    errorMessage = "Sign in request not handled."
-                case .notInteractive:
-                    errorMessage = "Sign in requires user interaction."
-                case .unknown:
-                    errorMessage = "An unknown error occurred."
-                @unknown default:
-                    errorMessage = "An error occurred."
+                } else if authError.code == .failed {
+                    errorMessage = "Sign in failed. Please check your Apple ID settings and try again."
+                } else if authError.code == .invalidResponse {
+                    errorMessage = "Could not verify your Apple ID. Please try again."
+                } else if authError.code == .notHandled {
+                    errorMessage = "Sign in could not be completed. Please try again."
+                } else {
+                    errorMessage = "Something went wrong. Please try again."
                 }
             } else {
-                errorMessage = error.localizedDescription
+                errorMessage = "Could not connect to Apple. Please check your internet and try again."
             }
         }
 

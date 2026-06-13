@@ -8,8 +8,15 @@ enum FactCategory: String, CaseIterable {
 }
 
 struct EconomicsFact: Identifiable {
-    let id = UUID()
+    let id: String
     let category: FactCategory
     let fact: String
     let learnMoreURL: String?
+
+    init(id: String, category: FactCategory, fact: String, learnMoreURL: String? = nil) {
+        self.id = id
+        self.category = category
+        self.fact = fact
+        self.learnMoreURL = learnMoreURL
+    }
 }

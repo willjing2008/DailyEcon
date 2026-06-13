@@ -26,26 +26,18 @@ class SyncManager {
     func syncOnLogin() async {
         guard let userId = getCurrentUserId() else { return }
 
+        // Clear local data first to ensure fresh state for this user
+        localManager.resetAllData()
+
         do {
-            // Get cloud progress
+            // Get cloud progress for this user
             if let cloudProgress = try await firestoreService.getProgress(userId: userId) {
-                let localProgress = UserProgress.fromLocal()
-
-                // Resolve conflicts - most recent wins
-                let resolvedProgress = resolveProgressConflict(local: localProgress, cloud: cloudProgress)
-                resolvedProgress.applyToLocal()
-
-                // If local was more recent, push to cloud
-                if localProgress.updatedAt > cloudProgress.updatedAt {
-                    try await firestoreService.saveProgress(localProgress, userId: userId)
-                }
-            } else {
-                // No cloud data - push local to cloud
-                let localProgress = UserProgress.fromLocal()
-                try await firestoreService.saveProgress(localProgress, userId: userId)
+                // Apply cloud data to local (cloud is authoritative)
+                cloudProgress.applyToLocal()
             }
+            // If no cloud data, user starts fresh (local already cleared)
 
-            // Sync favorites
+            // Sync favorites from cloud
             await syncFavoritesOnLogin(userId: userId)
 
             // Refresh widgets
@@ -58,20 +50,11 @@ class SyncManager {
 
     private func syncFavoritesOnLogin(userId: String) async {
         do {
+            // Get favorites from cloud (cloud is authoritative)
             let cloudFavorites = try await firestoreService.getFavorites(userId: userId)
-            let localFavorites = localManager.favoriteFactIds
 
-            // Merge: union of both sets
-            let merged = Set(cloudFavorites).union(Set(localFavorites))
-            let mergedArray = Array(merged)
-
-            // Update local
-            localManager.favoriteFactIds = mergedArray
-
-            // Update cloud if there were local favorites not in cloud
-            if Set(localFavorites).subtracting(Set(cloudFavorites)).count > 0 {
-                try await firestoreService.syncFavorites(userId: userId, factIds: mergedArray)
-            }
+            // Apply to local
+            localManager.favoriteFactIds = cloudFavorites
         } catch {
             print("[SyncManager] syncFavoritesOnLogin error: \(error)")
         }

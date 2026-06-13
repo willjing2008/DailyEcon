@@ -73,7 +73,7 @@ struct ContentView: View {
     /// The current fact ID for favorites
     private var currentFactId: String? {
         if let fact = currentFact {
-            return fact.id.uuidString
+            return fact.id
         } else if let sharedFact = currentSharedFact {
             return sharedFact.id
         }
@@ -243,8 +243,8 @@ struct ContentView: View {
                         showingDailyFact = true
                     }
                 }
-                // Then check the full FactsData (convert UUID to String for comparison)
-                else if let fact = FactsData.facts.first(where: { $0.id.uuidString == factId }) {
+                // Then check the full FactsData (stable string IDs)
+                else if let fact = FactsData.facts.first(where: { $0.id == factId }) {
                     withAnimation {
                         currentSharedFact = nil
                         currentFact = fact

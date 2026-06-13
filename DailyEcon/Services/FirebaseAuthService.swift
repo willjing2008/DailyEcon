@@ -193,10 +193,23 @@ class FirebaseAuthService: ObservableObject {
                 }
 
             case .failure(let error):
-                if let authError = error as? ASAuthorizationError, authError.code == .canceled {
-                    return
+                if let authError = error as? ASAuthorizationError {
+                    switch authError.code {
+                    case .canceled:
+                        // User canceled, don't show error
+                        return
+                    case .failed:
+                        errorMessage = "Sign in failed. Please check your Apple ID settings and try again."
+                    case .invalidResponse:
+                        errorMessage = "Could not verify your Apple ID. Please try again."
+                    case .notHandled:
+                        errorMessage = "Sign in could not be completed. Please try again."
+                    default:
+                        errorMessage = "Something went wrong. Please try again."
+                    }
+                } else {
+                    errorMessage = "Could not connect to Apple. Please check your internet and try again."
                 }
-                errorMessage = error.localizedDescription
             }
         }
     }
@@ -234,9 +247,16 @@ class FirebaseAuthService: ObservableObject {
             try await auth.signIn(with: credential)
             // Auth state listener handles the rest
         } catch {
-            if (error as NSError).code == GIDSignInError.canceled.rawValue {
+            let nsError = error as NSError
+            if nsError.code == GIDSignInError.canceled.rawValue {
                 // User canceled - don't throw error
                 return
+            }
+            if nsError.code == GIDSignInError.hasNoAuthInKeychain.rawValue {
+                throw AuthError.invalidCredentials
+            }
+            if nsError.code == GIDSignInError.EMM.rawValue {
+                throw AuthError.serviceUnavailable
             }
             throw AuthError.networkError
         }
@@ -248,6 +268,10 @@ class FirebaseAuthService: ObservableObject {
         do {
             try auth.signOut()
             GIDSignIn.sharedInstance.signOut()
+
+            // Clear local data so next user starts fresh
+            SharedDataManager.shared.resetAllData()
+
             currentUser = nil
             isAuthenticated = false
             errorMessage = nil
@@ -380,10 +404,18 @@ class FirebaseAuthService: ObservableObject {
             return .userNotFound
         case AuthErrorCode.wrongPassword.rawValue:
             return .invalidCredentials
+        case AuthErrorCode.invalidCredential.rawValue:
+            return .invalidCredentials
         case AuthErrorCode.networkError.rawValue:
             return .networkError
         case AuthErrorCode.requiresRecentLogin.rawValue:
             return .requiresRecentLogin
+        case AuthErrorCode.tooManyRequests.rawValue:
+            return .tooManyRequests
+        case AuthErrorCode.userDisabled.rawValue:
+            return .serviceUnavailable
+        case AuthErrorCode.operationNotAllowed.rawValue:
+            return .serviceUnavailable
         default:
             return .unknown
         }

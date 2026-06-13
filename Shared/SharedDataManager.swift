@@ -146,6 +146,18 @@ class SharedDataManager {
     func getRandomFact() -> SharedFact {
         SharedFactsData.facts.randomElement() ?? SharedFactsData.facts[0]
     }
+
+    // MARK: - Reset All User Data
+
+    /// Clears all user-specific data from local storage
+    /// Called on sign out to ensure next user starts fresh
+    func resetAllData() {
+        currentStreak = 0
+        lastReadDate = nil
+        factsReadToday = 0
+        totalFactsRead = 0
+        favoriteFactIds = []
+    }
 }
 
 // MARK: - Shared Models (accessible by both app and widget)

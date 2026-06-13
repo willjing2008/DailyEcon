@@ -111,7 +111,10 @@ struct BrowseView: View {
             ScrollView {
                 LazyVStack(spacing: 16) {
                     ForEach(FactCategory.allCases, id: \.self) { category in
-                        CategoryCard(category: category)
+                        NavigationLink(destination: CategoryFactsView(category: category)) {
+                            CategoryCard(category: category)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 }
                 .padding()
@@ -174,6 +177,188 @@ struct CategoryCard: View {
 
     private func factsCount(for category: FactCategory) -> Int {
         FactsData.facts.filter { $0.category == category }.count
+    }
+}
+
+// MARK: - Category Facts View
+
+struct CategoryFactsView: View {
+    let category: FactCategory
+
+    private var facts: [EconomicsFact] {
+        FactsData.facts.filter { $0.category == category }
+    }
+
+    private let categoryColors: [FactCategory: Color] = [
+        .microeconomics: Color(red: 0.2, green: 0.6, blue: 0.4),
+        .macroeconomics: Color(red: 0.2, green: 0.5, blue: 0.7),
+        .finance: Color(red: 0.3, green: 0.7, blue: 0.5),
+        .history: Color(red: 0.25, green: 0.55, blue: 0.65)
+    ]
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color(red: 0.1, green: 0.2, blue: 0.3),
+                    Color(red: 0.15, green: 0.3, blue: 0.35)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            ScrollView {
+                LazyVStack(spacing: 16) {
+                    ForEach(Array(facts.enumerated()), id: \.element.id) { index, fact in
+                        NavigationLink(destination: FactDetailView(fact: fact, category: category)) {
+                            FactRowCard(fact: fact, index: index + 1, color: categoryColors[category] ?? .blue)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding()
+            }
+        }
+        .navigationTitle(category.rawValue)
+        .navigationBarTitleDisplayMode(.large)
+    }
+}
+
+struct FactRowCard: View {
+    let fact: EconomicsFact
+    let index: Int
+    let color: Color
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            // Fact number badge
+            Text("\(index)")
+                .font(.caption)
+                .fontWeight(.bold)
+                .foregroundColor(.white)
+                .frame(width: 28, height: 28)
+                .background(color)
+                .cornerRadius(14)
+
+            // Fact preview text
+            Text(fact.fact)
+                .font(.subheadline)
+                .foregroundColor(.primary)
+                .lineLimit(3)
+                .multilineTextAlignment(.leading)
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding()
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .shadow(color: .black.opacity(0.1), radius: 3, x: 0, y: 2)
+    }
+}
+
+// MARK: - Fact Detail View
+
+struct FactDetailView: View {
+    let fact: EconomicsFact
+    let category: FactCategory
+    @State private var isFavorite: Bool = false
+
+    private let categoryColors: [FactCategory: Color] = [
+        .microeconomics: Color(red: 0.2, green: 0.6, blue: 0.4),
+        .macroeconomics: Color(red: 0.2, green: 0.5, blue: 0.7),
+        .finance: Color(red: 0.3, green: 0.7, blue: 0.5),
+        .history: Color(red: 0.25, green: 0.55, blue: 0.65)
+    ]
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color(red: 0.1, green: 0.2, blue: 0.3),
+                    Color(red: 0.15, green: 0.3, blue: 0.35)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    // Category badge
+                    Text(category.rawValue.uppercased())
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(categoryColors[category] ?? .blue)
+                        .cornerRadius(8)
+
+                    // Fact text
+                    Text(fact.fact)
+                        .font(.title3)
+                        .fontWeight(.medium)
+                        .foregroundColor(.primary)
+                        .lineSpacing(6)
+
+                    // Learn more link
+                    if let urlString = fact.learnMoreURL, let url = URL(string: urlString) {
+                        Link(destination: url) {
+                            HStack {
+                                Text("Learn More")
+                                    .font(.subheadline)
+                                    .fontWeight(.medium)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption)
+                            }
+                            .foregroundColor(categoryColors[category] ?? .blue)
+                        }
+                    }
+
+                    Spacer()
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.systemBackground))
+                .cornerRadius(20)
+                .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+                .padding()
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: toggleFavorite) {
+                    Image(systemName: isFavorite ? "heart.fill" : "heart")
+                        .foregroundColor(isFavorite ? .red : .white)
+                }
+            }
+        }
+        .onAppear {
+            isFavorite = SharedDataManager.shared.isFavorite(factId: fact.id)
+            // Record that user viewed a fact
+            SharedDataManager.shared.recordFactRead()
+        }
+    }
+
+    private func toggleFavorite() {
+        let factId = fact.id
+        if isFavorite {
+            Task {
+                await SyncManager.shared.removeFavorite(factId: factId)
+                isFavorite = false
+            }
+        } else {
+            Task {
+                await SyncManager.shared.addFavorite(factId: factId)
+                isFavorite = true
+            }
+        }
     }
 }
 
@@ -281,8 +466,8 @@ struct FavoriteFactCard: View {
             let color = sharedCategoryColors[sharedFact.category] ?? .blue
             return (sharedFact.category.rawValue, sharedFact.fact, color)
         }
-        // Check FactsData
-        if let fact = FactsData.facts.first(where: { $0.id.uuidString == factId }) {
+        // Check FactsData (now stable IDs like "micro_1")
+        if let fact = FactsData.facts.first(where: { $0.id == factId }) {
             let color = categoryColors[fact.category] ?? .blue
             return (fact.category.rawValue, fact.fact, color)
         }
@@ -328,9 +513,14 @@ struct FavoriteFactCard: View {
 
 struct ProfileView: View {
     @Binding var isLoggedIn: Bool
-    @StateObject private var authService = FirebaseAuthService.shared
+    @ObservedObject private var authService = FirebaseAuthService.shared
     @State private var showSettings = false
     @State private var showLogin = false
+
+    // Stats that refresh when view appears
+    @State private var currentStreak: Int = 0
+    @State private var totalFactsRead: Int = 0
+    @State private var favoritesCount: Int = 0
 
     private var userName: String {
         authService.currentUser?.fullName ?? "Economics Enthusiast"
@@ -385,6 +575,20 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showLogin) {
             LoginView(isLoggedIn: $isLoggedIn)
+        }
+        .onChange(of: authService.isAuthenticated) { _, newValue in
+            if newValue {
+                // User successfully logged in - update state and dismiss sheet
+                withAnimation {
+                    isLoggedIn = true
+                }
+                showLogin = false
+                // Refresh stats after login
+                refreshStats()
+            }
+        }
+        .onAppear {
+            refreshStats()
         }
     }
 
@@ -556,19 +760,48 @@ struct ProfileView: View {
 
     private var statsCard: some View {
         HStack(spacing: 0) {
-            StatItem(value: "\(SharedDataManager.shared.currentStreak)", label: "Day Streak")
+            StatItem(value: "\(currentStreak)", label: "Day Streak")
             Divider()
                 .frame(height: 40)
-            StatItem(value: "\(SharedDataManager.shared.totalFactsRead)", label: "Facts Read")
+            StatItem(value: "\(totalFactsRead)", label: "Facts Read")
             Divider()
                 .frame(height: 40)
-            StatItem(value: "\(SharedDataManager.shared.favoriteFactIds.count)", label: "Favorites")
+            StatItem(value: "\(favoritesCount)", label: "Favorites")
         }
         .padding(.vertical, 20)
         .background(Color(.systemBackground))
         .cornerRadius(16)
         .shadow(color: .black.opacity(0.1), radius: 5, x: 0, y: 2)
         .padding(.horizontal)
+        .onAppear {
+            refreshStats()
+        }
+    }
+
+    private func refreshStats() {
+        currentStreak = SharedDataManager.shared.currentStreak
+        totalFactsRead = SharedDataManager.shared.totalFactsRead
+        favoritesCount = countValidFavorites()
+    }
+
+    /// Count only favorites that match existing facts (same logic as FavoritesView)
+    private func countValidFavorites() -> Int {
+        let favoriteIds = SharedDataManager.shared.favoriteFactIds
+        var validCount = 0
+
+        for factId in favoriteIds {
+            // Check SharedFactsData (stable IDs like "history_1")
+            if SharedFactsData.facts.contains(where: { $0.id == factId }) {
+                validCount += 1
+                continue
+            }
+            // Check FactsData (now also stable IDs like "micro_1")
+            if FactsData.facts.contains(where: { $0.id == factId }) {
+                validCount += 1
+            }
+        }
+
+        return validCount
     }
 
     private var settingsMenuList: some View {

@@ -3,7 +3,8 @@ import AuthenticationServices
 
 struct LoginView: View {
     @Binding var isLoggedIn: Bool
-    @StateObject private var authService = FirebaseAuthService.shared
+    @ObservedObject private var authService = FirebaseAuthService.shared
+    @Environment(\.dismiss) private var dismiss
 
     @State private var email = ""
     @State private var password = ""
@@ -338,6 +339,8 @@ struct LoginView: View {
                 withAnimation {
                     isLoggedIn = true
                 }
+                // Dismiss the login sheet
+                dismiss()
             }
         }
         .onChange(of: authService.errorMessage) { _, newValue in
